@@ -440,3 +440,4 @@ a.btn { display: block; text-align: center; text-decoration: none; }
 ol.mini { padding-left: 20px; margin: 10px 0; font-size: 15px; line-height: 1.8; }
 details.more { margin-top: 14px; font-size: 14px; color: var(--text-2); }
 details.more summary { cursor: pointer; font-weight: 700; }
+.toast { white-space: pre-line; }

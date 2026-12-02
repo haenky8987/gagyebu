@@ -16,7 +16,33 @@
     { id: '기타', color: 'var(--c0)', icon: '•' }
   ];
   var TYPE_BY = {}; TYPES.forEach(function (t) { TYPE_BY[t.id] = t; });
-  var TAX_BY_MONTH = { 1: '부가세', 5: '종소세', 7: '재산세', 9: '재산세', 12: '보유세' };
+  var TAX_BY_MONTH = { 1: '부가세', 2: '사업장현황신고', 5: '종소세', 7: '재산세', 9: '재산세·합산배제', 11: '종소세 중간예납', 12: '종부세' };
+  /** 매년 반복되는 세금 일정 (기한이 토·일이면 월요일로 미룸, 공휴일은 홈택스에서 확인) */
+  var TAX_FIXED = [
+    { m: 2, from: 1, to: 10, title: '주택임대사업자 사업장현황신고', memo: '전년도 임대수입 신고 · 홈택스 · 2/1~2/10' },
+    { m: 5, from: 1, to: 31, title: '종합소득세 신고·납부', memo: '전년도 소득 (임대소득 포함) · 홈택스 · 5/1~5/31 (성실신고확인대상은 6/30까지)' },
+    { m: 7, from: 16, to: 31, title: '재산세 납부 (주택 1/2 · 건축물)', memo: '위택스 · 7/16~7/31' },
+    { m: 9, from: 16, to: 30, title: '재산세 납부 (주택 1/2 · 토지)', memo: '위택스 · 9/16~9/30' },
+    { m: 9, from: 16, to: 30, title: '종부세 합산배제 신고 (임대주택)', memo: '임대주택을 종합부동산세에서 빼려면 신고 · 홈택스 · 9/16~9/30' },
+    { m: 11, from: 1, to: 30, title: '종합소득세 중간예납 납부', memo: '고지서 금액 납부 · 11/30까지' },
+    { m: 12, from: 1, to: 15, title: '종합부동산세 납부', memo: '홈택스 · 12/1~12/15' }
+  ];
+  function bizDay(y, m, d) { // 토·일이면 다음 월요일
+    var dt = new Date(y, m - 1, d), w = dt.getDay();
+    if (w === 6) dt.setDate(dt.getDate() + 2); else if (w === 0) dt.setDate(dt.getDate() + 1);
+    return X.ymd(dt);
+  }
+  var taxCache = {};
+  function taxEvents(y) {
+    if (taxCache[y]) return taxCache[y];
+    var out = [];
+    TAX_FIXED.forEach(function (t, i) {
+      var start = y + '-' + pad(t.m) + '-' + pad(t.from), end = bizDay(y, t.m, t.to);
+      out.push({ id: 'tx_s_' + y + '_' + i, date: start, ym: start.slice(0, 7), type: '세금', title: t.title + ' 시작', memo: t.memo, fixedTax: true });
+      out.push({ id: 'tx_e_' + y + '_' + i, date: end, ym: end.slice(0, 7), type: '세금', title: t.title + ' 마감', memo: t.memo, fixedTax: true });
+    });
+    return (taxCache[y] = out);
+  }
   var SHORTCUT_URL = 'shortcut/%EA%B0%80%EA%B3%84%EB%B6%80%EA%B2%B0%EC%A0%9C.shortcut';
 
   function typeOf(id) { return TYPE_BY[id] || TYPE_BY['기타']; }
@@ -107,7 +133,11 @@
     // 같은 날 같은 호실 '만기'와 다음 계약 '시작'이 이어지면 만기만 남기지 않고 둘 다 보여줌
     return out;
   }
-  function allEvents() { return events().concat(derivedEvents()); }
+  function allEvents() {
+    var y = new Date().getFullYear(), cy = Number((view.calYm || today()).slice(0, 4)), tax = [];
+    for (var k = Math.min(y, cy) - 1; k <= Math.max(y, cy) + 1; k++) tax = tax.concat(taxEvents(k));
+    return events().concat(derivedEvents(), tax);
+  }
   function upcoming(n, days) {
     var t = today(), lim = addDays(t, days || 60);
     return allEvents().filter(function (e) { return e.date && e.date >= t && e.date <= lim && e.done !== 'Y'; })
@@ -195,6 +225,7 @@
         var e = allEvents().filter(function (x) { return x.id === b.dataset.ev; })[0];
         if (!e) return;
         if (e.derived) { var c = contracts().filter(function (x) { return x.id === e.derived; })[0]; if (c) openUnit(c.unit); return; }
+        if (e.fixedTax) { X.toast('🧾 ' + e.title + '\n' + e.memo + '\n(매년 자동으로 들어가는 일정이에요)', 4500); return; }
         openEvent(e);
       };
     });
@@ -526,18 +557,19 @@
         h += '<div class="bigstep"><p>아래 버튼을 누르면 <b>접속 코드가 자동으로 복사</b>되고 단축어 화면이 열려요.</p>' +
           '<ol class="mini"><li><b>단축어 추가</b>를 누르세요.</li><li>접속 코드 칸을 길게 눌러 <b>붙여넣기</b>.</li><li>이름 칸은 <b>' + E(who) + '</b> 그대로 두면 돼요.</li></ol>' +
           '<div class="actions"><button class="btn primary big" id="aGet">단축어 받기 (코드 자동 복사)</button></div>' +
-          '<p class="faint">단축어를 추가하고 이 앱으로 돌아오면 다음 단계가 자동으로 나와요.</p></div>';
+          '<p class="faint">단축어를 추가하고 이 앱으로 돌아오면 다음 단계가 자동으로 나와요.</p>' +
+          '<div class="actions"><button class="btn" id="aHave">맥에서 AirDrop으로 이미 받았어요 →</button></div></div>';
       } else if (st === 1) {
-        h += '<div class="bigstep"><p><b>마지막 단계</b> · 애플은 문자를 읽는 자동 실행만큼은 <b>폰 주인이 직접 한 번 켜도록</b> 정해 두었어요. 아래 순서대로 눌러 주세요 (30초).</p>' +
+        h += '<div class="bigstep"><p><b>마지막 단계</b> · 애플은 문자를 읽는 자동 실행만큼은 <b>폰 주인이 직접 한 번 켜도록</b> 정해 두었어요. 아래 순서대로 눌러 주세요 (iOS 27 기준, 1분).</p>' +
           '<ol class="mini">' +
-          '<li>아래 <b>단축어 앱 열기</b></li>' +
-          '<li>맨 아래 <b>자동화</b> → 오른쪽 위 <b>＋</b></li>' +
-          '<li><b>메시지</b> → "메시지에 다음 포함" → <b>승인</b></li>' +
-          '<li><b>즉시 실행</b> 선택 → <b>다음</b></li>' +
-          '<li>목록에서 <b>가계부결제</b> 누르면 끝</li></ol>' +
+          '<li>아래 <b>단축어 앱 열기</b> → <b>가계부결제</b> 단축어를 엽니다</li>' +
+          '<li><b>편집</b> → <b>자동화</b> → 트리거 목록에서 <b>메시지</b></li>' +
+          '<li><b>메시지 포함 내용</b>에 키보드로 <b>승인</b> 입력 → 완료</li>' +
+          '<li>다시 <b>편집</b> → <b>ⓘ</b> → <b>개인정보 보호</b> → <b>잠겨 있을 때 실행 허용</b> 켜기 (묻지 않고 바로 실행)</li></ol>' +
+          '<p class="faint">iOS 26 이하라면: 단축어 앱 아래 <b>자동화</b> 탭 → ＋ → 메시지 → 메시지 포함 "승인" → 즉시 실행 → 가계부결제.</p>' +
           '<div class="actions"><a class="btn primary big" href="shortcuts://" id="aApp">단축어 앱 열기</a></div>' +
           '<details class="more"><summary>카드사 앱 알림·애플페이도 연결하기 (선택)</summary>' +
-          '<p>같은 방법으로 <b>＋</b> → <b>앱 알림</b>(카드사 앱 선택) 또는 <b>지갑</b>(카드 선택) → <b>즉시 실행</b> → <b>가계부결제</b>.</p></details>' +
+          '<p>같은 <b>편집 → 자동화</b>에서 트리거를 하나 더 추가해요: <b>앱 알림</b>(카드사 앱 선택) 또는 <b>지갑</b>(카드 선택).</p></details>' +
           '<div class="actions"><button class="btn" id="aBack">← 단축어 다시 받기</button><button class="btn" id="aFin">다 했어요</button></div></div>';
       } else {
         h += '<div class="bigstep"><div class="ac-ok">✓ 연결됐어요. 이제 결제 문자가 오면 몇 초 안에 가계부에 들어가요.</div>' +
@@ -556,6 +588,7 @@
         if (navigator.clipboard && X.cfg.token) navigator.clipboard.writeText(X.cfg.token).then(function () { X.toast('접속 코드를 복사했어요. 붙여넣기 하세요', 3000); setTimeout(go, 500); }, go);
         else go();
       };
+      if ((el = $('#aHave'))) el.onclick = function () { X.LS.set('autoStep', 1); draw(); };
       if ((el = $('#aBack'))) el.onclick = function () { X.LS.set('autoStep', 0); draw(); };
       if ((el = $('#aFin'))) el.onclick = function () {
         X.LS.set('autoStep', 2); X.LS.set('autoDone', true); draw();
