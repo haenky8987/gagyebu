@@ -423,3 +423,20 @@ ol.steps li { margin-bottom: 14px; font-size: 14px; line-height: 1.55; }
 ol.steps .actions { margin-top: 8px; }
 a.btn { display: block; text-align: center; text-decoration: none; }
 .period button.label { width: auto; height: auto; box-shadow: none; background: none; color: var(--text); font-size: 17px; padding: 4px 10px; }
+
+/* 이 폰 연결하기 */
+.autocard { border: 1.5px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.ac-top { display: flex; gap: 12px; align-items: flex-start; }
+.ac-top h3 { margin: 0 0 4px; }
+.ac-top p { margin: 0; font-size: 13.5px; }
+.ac-ic { font-size: 30px; line-height: 1; }
+.ac-ok { margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-weight: 700; font-size: 14px; background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
+.ac-mid { margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-weight: 700; font-size: 14px; background: var(--warn-bg); color: var(--warn-text); }
+.btn.big { font-size: 17px; padding: 17px; }
+.stepper { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 14px; }
+.stepper span { text-align: center; font-size: 12px; font-weight: 700; padding: 8px 4px; border-radius: 10px; background: var(--surface-2); color: var(--text-3); }
+.stepper span.on { background: var(--accent-soft); color: var(--accent); }
+.bigstep p { font-size: 14.5px; line-height: 1.55; }
+ol.mini { padding-left: 20px; margin: 10px 0; font-size: 15px; line-height: 1.8; }
+details.more { margin-top: 14px; font-size: 14px; color: var(--text-2); }
+details.more summary { cursor: pointer; font-weight: 700; }

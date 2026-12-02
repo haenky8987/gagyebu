@@ -138,7 +138,7 @@
       tile('money', '이번 달 쓴 돈', X.wonShort(spend) + '원', review ? '확인필요 ' + review + '건' : txs.length + '건 기록', review ? 'warn' : '') +
       tile('estate', mth + '월 임대 입금', units ? paid + ' / ' + units + '곳' : '-', units ? X.wonShort(got) + ' / ' + X.wonShort(due) : '계약 정보 없음', units && paid < units ? 'warn' : '') +
       tile('cal', '다가오는 일정', up.length + '개', up[0] ? dday(up[0].date) + ' ' + up[0].title.slice(0, 14) : '45일 안에 없음', '') +
-      tile('auto', '결제 자동입력', X.LS.get('autoDone', false) ? '켜짐' : '설정하기', X.LS.get('autoDone', false) ? '문자·알림 → 가계부' : '1분이면 끝나요', X.LS.get('autoDone', false) ? 'ok' : 'accent') +
+      tile('auto', '문자·알림 연결', X.LS.get('autoDone', false) ? '켜짐' : '연결하기', X.LS.get('autoDone', false) ? '결제 → 가계부 자동' : '버튼 하나로 시작', X.LS.get('autoDone', false) ? 'ok' : 'accent') +
       '</div>';
 
     html += '<div class="card"><div class="card-h"><h3>다가오는 일정</h3><button class="link" data-go="cal">캘린더 ›</button></div>' +
@@ -503,43 +503,78 @@
     };
   }
 
-  // ───────────── 결제 자동입력 설치 ─────────────
+  // ───────────── 결제 자동입력: "이 폰 연결하기" 버튼 ─────────────
   function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function autoStep() { return X.LS.get('autoStep', 0); } // 0 시작 전 · 1 단축어 받음 · 2 완료
   function autoCardHtml() {
-    var on = X.LS.get('autoDone', false);
-    return '<div class="card"><h3>결제 자동입력 ' + (on ? '<span class="badge auto">켜짐</span>' : '') + '</h3>' +
-      '<p class="muted" style="margin-top:0">카드 결제 문자·카드사 앱 알림·애플페이가 오면 저절로 가계부에 들어가요.</p>' +
-      '<div class="actions"><button class="btn primary" id="autoOpen">' + (on ? '설정 다시 보기' : '자동입력 켜기 (1분)') + '</button></div></div>';
+    var st = autoStep();
+    var done = st >= 2 || X.LS.get('autoDone', false);
+    return '<div class="card autocard" id="autoCard"><div class="ac-top"><span class="ac-ic">📱</span><div><h3>이 휴대폰 문자·알림 연결</h3>' +
+      '<p class="muted">카드 결제 문자·카드사 앱 알림·애플페이가 오면 가계부에 저절로 기록돼요.</p></div></div>' +
+      (done ? '<div class="ac-ok">✓ 이 폰은 연결됐어요 (' + E(X.cfg.user || '') + ')</div>' : st === 1 ? '<div class="ac-mid">거의 다 됐어요. 마지막 한 단계만 남았어요.</div>' : '') +
+      '<div class="actions"><button class="btn primary big" id="autoOpen">' + (done ? '연결 상태 보기 · 다시 연결' : st === 1 ? '마지막 단계 이어서 하기' : '이 폰 연결하기') + '</button></div></div>';
   }
   function openAutoSetup() {
     var m = $('#modal');
-    var ios = isIOS();
-    m.innerHTML = '<div class="sheet"><div class="sheet-head"><h2>결제 자동입력 켜기</h2><button class="x" id="aClose">✕</button></div>' +
-      '<p class="muted" style="margin-top:-4px">아이폰은 보안 때문에 <b>어떤 앱도 문자·알림을 직접 읽을 수 없어요.</b> 대신 애플 "단축어"가 결제 문자를 받아 넘겨줘요. 폰마다 처음 한 번만 하면 돼요.</p>' +
-      (!ios ? '<div class="notice"><span>📱 이 화면은 <b>아이폰</b>의 사파리(또는 홈 화면 앱)에서 열어야 해요.</span></div>' : '') +
-      '<ol class="steps">' +
-      '<li><b>단축어 받기</b> — 아래 버튼을 누르면 접속 코드가 복사되고 단축어가 열려요. <b>단축어 추가</b>를 누르고, 접속 코드 칸에 <b>붙여넣기</b>, 이름 칸에 <b>' + E(X.cfg.user || '홍키') + '</b>.' +
-      '<div class="actions"><button class="btn primary" id="aGet">① 단축어 받기 (코드 자동 복사)</button></div></li>' +
-      '<li><b>문자 자동화</b> — 단축어 앱 › 아래 <b>자동화</b> › <b>＋</b> › <b>메시지</b> › "메시지에 다음 포함"에 <b>승인</b> › <b>즉시 실행</b> › 다음 › <b>가계부결제</b> 선택 › 완료.' +
-      '<div class="actions"><a class="btn" href="shortcuts://" id="aApp">② 단축어 앱 열기</a></div></li>' +
-      '<li><b>카드사 앱 알림도 받으려면</b> (iOS 27) — 같은 방법으로 <b>＋</b> › <b>앱 알림</b> › 카드사 앱 선택 › <b>즉시 실행</b> › <b>가계부결제</b>. 카드사 앱 알림은 설정 › 알림에서 켜 두세요.</li>' +
-      '<li><b>애플페이</b> — <b>＋</b> › <b>지갑</b> › 카드 선택 › <b>즉시 실행</b> › <b>가계부결제</b>.</li>' +
-      '</ol>' +
-      '<div class="actions"><button class="btn" id="aTest">연결 시험하기</button><button class="btn" id="aDone">다 했어요</button></div>' +
-      '<p class="faint">같은 결제가 문자·알림·애플페이로 겹쳐 와도 15분 안의 같은 금액은 한 번만 기록돼요. 분류를 모르는 가게는 "확인필요"로 들어가요.</p></div>';
-    m.classList.remove('hidden');
-    $('#aClose').onclick = X.closeModal;
-    m.onclick = function (ev) { if (ev.target === m) X.closeModal(); };
-    $('#aGet').onclick = function () {
-      var go = function () { location.href = SHORTCUT_URL; };
-      if (navigator.clipboard && X.cfg.token) navigator.clipboard.writeText(X.cfg.token).then(function () { X.toast('접속 코드를 복사했어요. 단축어 추가 화면에서 붙여넣기 하세요', 3500); setTimeout(go, 600); }, go);
-      else go();
-    };
-    $('#aTest').onclick = function () {
-      if (X.isDemo()) { X.toast('데모에서는 시험할 수 없어요'); return; }
-      X.api('sms', { user: X.cfg.user, text: '' }).then(function (r) { X.toast(r.skipped ? '서버 연결 정상이에요 ✓' : '연결됐어요'); }).catch(function (e) { X.toast('연결 실패: ' + e.message); });
-    };
-    $('#aDone').onclick = function () { X.LS.set('autoDone', true); X.closeModal(); X.render(); X.toast('이제 결제하면 자동으로 들어와요'); };
+    function draw() {
+      var st = autoStep();
+      var who = X.cfg.user || '홍키';
+      var h = '<div class="sheet"><div class="sheet-head"><h2>이 폰 연결하기</h2><button class="x" id="aClose">✕</button></div>';
+      if (!isIOS()) h += '<div class="notice"><span>📱 이 버튼은 <b>아이폰</b>에서 이 앱을 열고 눌러야 해요.</span></div>';
+      h += '<div class="stepper"><span class="' + (st >= 0 ? 'on' : '') + '">1 단축어 받기</span><span class="' + (st >= 1 ? 'on' : '') + '">2 자동 실행 켜기</span><span class="' + (st >= 2 ? 'on' : '') + '">3 완료</span></div>';
+      if (st === 0) {
+        h += '<div class="bigstep"><p>아래 버튼을 누르면 <b>접속 코드가 자동으로 복사</b>되고 단축어 화면이 열려요.</p>' +
+          '<ol class="mini"><li><b>단축어 추가</b>를 누르세요.</li><li>접속 코드 칸을 길게 눌러 <b>붙여넣기</b>.</li><li>이름 칸은 <b>' + E(who) + '</b> 그대로 두면 돼요.</li></ol>' +
+          '<div class="actions"><button class="btn primary big" id="aGet">단축어 받기 (코드 자동 복사)</button></div>' +
+          '<p class="faint">단축어를 추가하고 이 앱으로 돌아오면 다음 단계가 자동으로 나와요.</p></div>';
+      } else if (st === 1) {
+        h += '<div class="bigstep"><p><b>마지막 단계</b> · 애플은 문자를 읽는 자동 실행만큼은 <b>폰 주인이 직접 한 번 켜도록</b> 정해 두었어요. 아래 순서대로 눌러 주세요 (30초).</p>' +
+          '<ol class="mini">' +
+          '<li>아래 <b>단축어 앱 열기</b></li>' +
+          '<li>맨 아래 <b>자동화</b> → 오른쪽 위 <b>＋</b></li>' +
+          '<li><b>메시지</b> → "메시지에 다음 포함" → <b>승인</b></li>' +
+          '<li><b>즉시 실행</b> 선택 → <b>다음</b></li>' +
+          '<li>목록에서 <b>가계부결제</b> 누르면 끝</li></ol>' +
+          '<div class="actions"><a class="btn primary big" href="shortcuts://" id="aApp">단축어 앱 열기</a></div>' +
+          '<details class="more"><summary>카드사 앱 알림·애플페이도 연결하기 (선택)</summary>' +
+          '<p>같은 방법으로 <b>＋</b> → <b>앱 알림</b>(카드사 앱 선택) 또는 <b>지갑</b>(카드 선택) → <b>즉시 실행</b> → <b>가계부결제</b>.</p></details>' +
+          '<div class="actions"><button class="btn" id="aBack">← 단축어 다시 받기</button><button class="btn" id="aFin">다 했어요</button></div></div>';
+      } else {
+        h += '<div class="bigstep"><div class="ac-ok">✓ 연결됐어요. 이제 결제 문자가 오면 몇 초 안에 가계부에 들어가요.</div>' +
+          '<p class="muted">시험해 보려면 다른 폰에서 이 폰으로 <b>"현대카드 승인 1,000원 시험가게"</b>라고 문자를 보내 보세요. 가계부 내역에 들어오면 성공이에요 (지우면 돼요).</p>' +
+          '<div class="actions"><button class="btn" id="aTest">서버 연결 확인</button><button class="btn" id="aReset">처음부터 다시</button></div></div>';
+      }
+      h += '<p class="faint">같은 결제가 문자·알림·애플페이로 겹쳐 와도 한 번만 기록돼요. 모르는 가게는 "확인필요"로 들어가요.</p></div>';
+      m.innerHTML = h;
+      m.classList.remove('hidden');
+      $('#aClose').onclick = function () { X.closeModal(); X.render(); };
+      m.onclick = function (ev) { if (ev.target === m) { X.closeModal(); X.render(); } };
+      var el;
+      if ((el = $('#aGet'))) el.onclick = function () {
+        X.LS.set('autoStep', 1);
+        var go = function () { location.href = SHORTCUT_URL; };
+        if (navigator.clipboard && X.cfg.token) navigator.clipboard.writeText(X.cfg.token).then(function () { X.toast('접속 코드를 복사했어요. 붙여넣기 하세요', 3000); setTimeout(go, 500); }, go);
+        else go();
+      };
+      if ((el = $('#aBack'))) el.onclick = function () { X.LS.set('autoStep', 0); draw(); };
+      if ((el = $('#aFin'))) el.onclick = function () {
+        X.LS.set('autoStep', 2); X.LS.set('autoDone', true); draw();
+        if (!X.isDemo()) X.api('sms', { user: X.cfg.user, text: '' }).then(function () { X.toast('서버 연결도 정상이에요 ✓'); }).catch(function (e) { X.toast('서버 연결 확인 실패: ' + e.message, 4000); });
+      };
+      if ((el = $('#aTest'))) el.onclick = function () {
+        if (X.isDemo()) { X.toast('데모에서는 확인할 수 없어요'); return; }
+        X.api('sms', { user: X.cfg.user, text: '' }).then(function () { X.toast('서버 연결 정상이에요 ✓'); }).catch(function (e) { X.toast('연결 실패: ' + e.message); });
+      };
+      if ((el = $('#aReset'))) el.onclick = function () { X.LS.set('autoStep', 0); X.LS.set('autoDone', false); draw(); };
+    }
+    draw();
+    // 단축어 앱에서 돌아오면 다음 단계를 바로 보여줌
+    if (!openAutoSetup._bound) {
+      openAutoSetup._bound = true;
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && $('#aClose') && $('.stepper')) draw();
+      });
+    }
   }
 
   // ───────────── 데모 데이터 ─────────────
@@ -567,7 +602,11 @@
     },
     openEvent: function () { openEvent(null, view.calDay || ''); },
     autoCardHtml: autoCardHtml,
-    bindAutoCard: function () { var b = document.getElementById('autoOpen'); if (b) b.onclick = openAutoSetup; },
+    bindAutoCard: function () {
+      var card = document.getElementById('autoCard'), v = document.getElementById('view');
+      if (card && v && v.firstChild !== card) v.insertBefore(card, v.firstChild); // 설정 탭 맨 위로
+      var b = document.getElementById('autoOpen'); if (b) b.onclick = openAutoSetup;
+    },
     openAutoSetup: openAutoSetup,
     estateYear: function () { return view.estateYear; }
   };
