@@ -1,4 +1,4 @@
-/* 우리집 가계부 — PWA 클라이언트 (프레임워크 없이 동작) */
+/* 우리집 — 홍키·핸니 생활 앱 PWA 클라이언트 (가계부는 app.js, 홈·캘린더·부동산은 life.js) */
 (function () {
   'use strict';
 
@@ -24,7 +24,8 @@
   var cache = {}; // year → txs
 
   var state = {
-    tab: 'list',
+    tab: 'home',
+    moneyTab: 'list',
     ym: ymOf(new Date()),
     year: new Date().getFullYear(),
     filter: 'all',
@@ -111,9 +112,11 @@
     state.syncing = true; renderSync();
     var years = [state.year];
     if (state.tab === 'list') years = [Number(state.ym.slice(0, 4))];
+    if (state.tab === 'home') years = [new Date().getFullYear()];
+    if (state.tab === 'estate' && window.Life) years = [Life.estateYear()];
     return flush()
       .then(function () { return boot ? null : api('bootstrap').then(function (b) { setBoot(b); }); })
-      .then(function () { return Promise.all(years.map(loadYearRemote)); })
+      .then(function () { return Promise.all(years.map(loadYearRemote).concat(window.Life ? [Life.sync()] : [])); })
       .then(function () { state.lastError = ''; LS.set('lastSync', Date.now()); })
       .catch(function (e) { state.lastError = e.message || String(e); if (!silent) toast('동기화 실패: ' + state.lastError); })
       .then(function () { state.syncing = false; renderSync(); render(); });
@@ -238,16 +241,38 @@
   }
 
   // ───────────── 렌더링 ─────────────
+  var MONEY_TABS = ['list', 'stats', 'trips'];
+  var TITLES = { home: '우리집', list: '가계부', stats: '가계부', trips: '가계부', cal: '캘린더', estate: '부동산', settings: '설정' };
   function render() {
     renderSync();
-    $$('#tabbar button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === state.tab); });
+    var isMoney = MONEY_TABS.indexOf(state.tab) >= 0;
+    if (isMoney) state.moneyTab = state.tab;
+    $$('#tabbar button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === state.tab || (b.dataset.tab === 'money' && isMoney)); });
+    $('#brand').textContent = TITLES[state.tab] || '우리집';
     var v = $('#view');
     if (!configured() && state.tab !== 'settings') { v.innerHTML = renderWelcome(); bindWelcome(); return; }
-    if (state.tab === 'list') { v.innerHTML = renderList(); bindList(); }
-    else if (state.tab === 'stats') { v.innerHTML = renderStats(); bindStats(); }
-    else if (state.tab === 'trips') { v.innerHTML = renderTrips(); bindTrips(); }
+    var life = window.Life && Life.render(state.tab);
+    if (life) { v.innerHTML = life.html; life.bind(); }
+    else if (isMoney) {
+      var seg = '<div class="seg three moneyseg">' + [['list', '내역'], ['stats', '분석'], ['trips', '여행']].map(function (x) {
+        return '<button type="button" data-mt="' + x[0] + '" class="' + (state.tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
+      }).join('') + '</div>';
+      if (state.tab === 'list') { v.innerHTML = seg + renderList(); bindList(); }
+      else if (state.tab === 'stats') { v.innerHTML = seg + renderStats(); bindStats(); }
+      else { v.innerHTML = seg + renderTrips(); bindTrips(); }
+      $$('[data-mt]').forEach(function (b) { b.onclick = function () { go(b.dataset.mt); }; });
+    }
     else if (state.tab === 'settings') { v.innerHTML = renderSettings(); bindSettings(); }
     animateCounts();
+  }
+  function go(tab) {
+    state.tab = tab; render(); window.scrollTo(0, 0);
+    if (tab === 'stats' || tab === 'home' || tab === 'estate') sync(true);
+  }
+  function ensureYear(y) {
+    if (cache[y] || !configured()) return;
+    cache[y] = LS.get('tx.' + y, []);
+    loadYearRemote(y).then(render).catch(function () {});
   }
 
   var lastCounts = {};
@@ -266,14 +291,14 @@
     });
   }
   function renderWelcome() {
-    return '<div class="welcome"><img class="logo" src="icons/icon-192.png" alt=""><h2>우리집 가계부</h2>' +
-      '<p>부부가 함께 쓰는 가계부예요.<br>서버 주소와 접속 코드를 넣으면 바로 시작해요.</p></div><div class="card">' +
+    return '<div class="welcome"><img class="logo" src="icons/icon-192.png" alt=""><h2>우리집</h2>' +
+      '<p>홍키·핸니의 생활 앱이에요.<br>가계부 · 캘린더 · 부동산을 함께 관리해요.<br>서버 주소와 접속 코드를 넣으면 바로 시작해요.</p></div><div class="card">' +
       '<div class="actions"><button class="btn primary" id="goSettings">연결 설정하기</button></div>' +
       '<div class="actions"><button class="btn" id="goDemo">데모 데이터로 둘러보기</button></div></div>';
   }
   function bindWelcome() {
     $('#goSettings').onclick = function () { state.tab = 'settings'; render(); };
-    $('#goDemo').onclick = function () { cfg.apiUrl = 'demo'; cfg.token = ''; saveCfg(); boot = null; Demo.reset(); sync().then(function () { state.tab = 'list'; render(); }); };
+    $('#goDemo').onclick = function () { cfg.apiUrl = 'demo'; cfg.token = ''; saveCfg(); boot = null; Demo.reset(); sync().then(function () { state.tab = 'home'; render(); }); };
   }
 
   // ── 내역 ──
@@ -722,7 +747,7 @@
       }
       r.addEventListener('mousemove', show); r.addEventListener('touchstart', show, { passive: true });
       r.addEventListener('mouseleave', function () { tip.classList.add('hidden'); });
-      r.addEventListener('click', function () { state.tab = 'list'; state.ym = state.year + '-' + pad(Number(r.dataset.m)); tip.classList.add('hidden'); render(); });
+      r.addEventListener('click', function () { state.tab = 'list'; window.scrollTo(0, 0); state.ym = state.year + '-' + pad(Number(r.dataset.m)); tip.classList.add('hidden'); render(); });
     });
   }
 
@@ -793,9 +818,10 @@
         (state.lastError ? '<div class="set-row"><span>오류</span><span class="muted">' + esc(state.lastError) + '</span></div>' : '') +
         '<div class="actions"><button class="btn" id="sSync">지금 동기화</button><button class="btn" id="sReload">분류·설정 새로고침</button></div>' +
         (boot && boot.sheetUrl ? '<div class="actions"><a class="btn" style="text-align:center;text-decoration:none" href="' + esc(boot.sheetUrl) + '" target="_blank" rel="noopener">구글 시트 열기</a></div>' : '') + '</div>';
+      if (window.Life) html += Life.autoCardHtml();
       if (!demo) {
-        html += '<div class="card"><h3>결제 자동 입력 (아이폰 단축어)</h3>' +
-          '<p class="faint" style="margin-top:0">카드 결제 문자나 애플페이 결제를 자동으로 가계부에 넣어요. 단축어 자동화에 아래 두 값을 넣으면 돼요. 자세한 순서는 설치 안내서의 "단축어 설정" 부분을 보세요.</p>' +
+        html += '<div class="card"><h3>직접 만들 때 쓰는 값 (고급)</h3>' +
+          '<p class="faint" style="margin-top:0">단축어를 손으로 만들 때만 필요해요. 보통은 위 "자동입력 켜기"를 쓰세요.</p>' +
           '<div class="field"><label>URL</label><div class="code" id="cUrl">' + esc(cfg.apiUrl) + '</div></div>' +
           '<div class="field"><label>보낼 내용(JSON) — 문자용</label><div class="code">{"token":"' + esc(cfg.token) + '","action":"sms","user":"' + esc(cfg.user) + '","text":<b>[단축어 입력]</b>}</div></div>' +
           '<div class="actions"><button class="btn" id="copyUrl">URL 복사</button><button class="btn" id="copyTok">접속 코드 복사</button></div></div>';
@@ -805,7 +831,7 @@
       html += '<div class="card"><h3>기타</h3><div class="actions"><button class="btn danger" id="sClear">이 기기의 저장 데이터 지우기</button></div>' +
         '<p class="faint">구글 시트의 데이터는 지워지지 않아요. 이 기기의 임시 저장분과 연결 정보만 지워요.' + (queue.length ? ' <b>전송 대기 ' + queue.length + '건도 함께 지워져요.</b>' : '') + '</p></div>';
     }
-    html += '<div class="faint" style="text-align:center">우리집 가계부 · v1.0</div>';
+    html += '<div class="faint" style="text-align:center">우리집 · v2.0</div>';
     return html;
   }
   function bindSettings() {
@@ -817,10 +843,11 @@
       if (prev.apiUrl === 'demo') { queue = []; LS.set('queue', []); cache = {}; Object.keys(localStorage).forEach(function (k) { if (k.indexOf('gb.tx.') === 0) localStorage.removeItem(k); }); }
       toast('연결 확인 중…');
       api('bootstrap').then(function (b) {
-        saveCfg(); setBoot(b); toast('연결됐어요!'); state.tab = 'list'; return sync();
+        saveCfg(); setBoot(b); toast('연결됐어요!'); state.tab = 'home'; return sync();
       }).catch(function (e) { cfg.apiUrl = prev.apiUrl; cfg.token = prev.token; toast('연결 실패: ' + e.message, 4000); });
     };
     $$('[data-user]').forEach(function (b) { b.onclick = function () { cfg.user = b.dataset.user; saveCfg(); render(); }; });
+    if (window.Life) Life.bindAutoCard();
     var el;
     if ((el = $('#sSync'))) el.onclick = function () { sync(); };
     if ((el = $('#sReload'))) el.onclick = function () { refreshBoot().then(function () { toast('새로고침했어요'); }).catch(function (e) { toast(e.message); }); };
@@ -1120,7 +1147,7 @@
     var el = document.createElement('div'); el.id = 'lock'; el.className = 'lock';
     var code = '';
     function draw(msg) {
-      el.innerHTML = '<div class="lock-box"><div class="brand">우리집 가계부</div><div class="muted">' + (msg || '비밀번호를 입력하세요') + '</div>' +
+      el.innerHTML = '<div class="lock-box"><div class="brand">우리집</div><div class="muted">' + (msg || '비밀번호를 입력하세요') + '</div>' +
         '<div class="dots">' + [0, 1, 2, 3, 4, 5].slice(0, Math.max(4, LS.get('pinLen', 4))).map(function (i) { return '<i class="' + (i < code.length ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
         '<div class="pad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map(function (k) { return '<button type="button" data-p="' + k + '"' + (k ? '' : ' disabled') + '>' + k + '</button>'; }).join('') + '</div>' +
         '<button type="button" class="link" id="forgot">비밀번호를 잊었어요</button></div>';
@@ -1218,12 +1245,22 @@
   // ───────────── 시작 ─────────────
   $$('#tabbar button').forEach(function (b) {
     b.onclick = function () {
-      if (b.dataset.tab === 'add') { if (configured()) openForm(); else { state.tab = 'settings'; render(); } return; }
-      state.tab = b.dataset.tab; render();
-      if (b.dataset.tab === 'stats') sync(true);
+      if (b.dataset.tab === 'add') {
+        if (!configured()) { go('settings'); return; }
+        if (state.tab === 'cal' && window.Life) Life.openEvent(); else openForm();
+        return;
+      }
+      go(b.dataset.tab === 'money' ? state.moneyTab : b.dataset.tab);
     };
   });
   $('#syncBtn').onclick = function () { sync(); };
+  $('#setBtn').onclick = function () { go('settings'); };
+  if (window.Life) Life.init({
+    api: api, esc: esc, toast: toast, won: won, wonShort: wonShort, ymd: ymd, ymOf: ymOf, today: today, dayLabel: dayLabel, DOW: DOW,
+    cfg: cfg, LS: LS, uid: uid, render: render, go: go, getYear: getYear, saveTx: saveTx, closeModal: closeModal, ensureYear: ensureYear,
+    configured: configured, isDemo: function () { return cfg.apiUrl === 'demo'; }
+  });
+  if (location.hash === '#auto' && window.Life) setTimeout(function () { if (configured()) Life.openAutoSetup(); }, 300);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sync(true); });
   window.addEventListener('online', function () { sync(true); });
   state.years = LS.get('years', []);

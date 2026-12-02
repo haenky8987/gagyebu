@@ -1,6 +1,6 @@
 {
-  "name": "우리집 가계부",
-  "short_name": "가계부",
+  "name": "우리집 — 홍키·핸니 생활 앱",
+  "short_name": "우리집",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
