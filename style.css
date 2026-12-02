@@ -441,3 +441,24 @@ ol.mini { padding-left: 20px; margin: 10px 0; font-size: 15px; line-height: 1.8;
 details.more { margin-top: 14px; font-size: 14px; color: var(--text-2); }
 details.more summary { cursor: pointer; font-weight: 700; }
 .toast { white-space: pre-line; }
+
+/* 캘린더 1달/1년 */
+.calseg { margin: 6px 0 4px; }
+.ygrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+@media (min-width: 700px) { .ygrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .ygrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ymon { border: 0; text-align: left; background: var(--surface); border-radius: 18px; padding: 12px 12px 10px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px; min-height: 120px; min-width: 0; overflow: hidden; }
+.ymon.now { box-shadow: inset 0 0 0 2px var(--accent), var(--shadow); }
+.ymon.past { opacity: .62; }
+.ymh { display: flex; align-items: center; justify-content: space-between; }
+.ymh b { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+.ymh .cnt { font-size: 11px; font-weight: 800; color: var(--text-3); background: var(--surface-2); padding: 2px 7px; border-radius: 8px; }
+.ytags { display: flex; flex-wrap: wrap; gap: 4px; }
+.ytags .pill { font-size: 10.5px; padding: 3px 7px; }
+.ylist { display: flex; flex-direction: column; gap: 3px; }
+.yi { display: flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1.3; min-width: 0; }
+.yi i { width: 3px; height: 12px; border-radius: 2px; flex: 0 0 auto; }
+.yi .yd { color: var(--text-3); font-weight: 700; flex: 0 0 auto; min-width: 24px; }
+.yi .yt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.yi.done .yt { text-decoration: line-through; color: var(--text-3); }
+.ymore, .yempty { font-size: 11px; color: var(--text-3); }

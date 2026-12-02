@@ -3,7 +3,7 @@
   'use strict';
   var X; // app.js 에서 받은 도구
   var data = null; // { events, notes, properties, contracts, scans }
-  var view = { calYm: '', calDay: '', calType: 'all', estateMode: 'units', estateYear: new Date().getFullYear(), loading: false };
+  var view = { calYm: '', calDay: '', calType: 'all', calMode: 'month', calYear: 0, estateMode: 'units', estateYear: new Date().getFullYear(), loading: false };
 
   var TYPES = [
     { id: '부동산', color: 'var(--c1)', icon: '🏠' },
@@ -232,7 +232,64 @@
   }
 
   // ───────────── 캘린더 ─────────────
-  function renderCal() {
+  function calSeg() {
+    return '<div class="seg calseg"><button type="button" data-cm="month" class="' + (view.calMode !== 'year' ? 'on' : '') + '">1달</button>' +
+      '<button type="button" data-cm="year" class="' + (view.calMode === 'year' ? 'on' : '') + '">1년</button></div>';
+  }
+  function typeChips() {
+    var chips = [['all', '전체']].concat(TYPES.filter(function (t) { return t.id !== '기타'; }).map(function (t) { return [t.id, t.id]; }));
+    return '<div class="toolbar"><div class="chips">' + chips.map(function (c) {
+      return '<button class="chip' + (view.calType === c[0] ? ' on' : '') + '" data-ct="' + E(c[0]) + '">' + (c[0] !== 'all' ? '<i class="sw" style="background:' + typeOf(c[0]).color + '"></i>' : '') + E(c[1]) + '</button>';
+    }).join('') + '</div></div>';
+  }
+  function renderCal() { return calSeg() + (view.calMode === 'year' ? renderYear() : renderMonth()); }
+  function bindCal() {
+    $$('[data-cm]').forEach(function (b) { b.onclick = function () { view.calMode = b.dataset.cm; X.render(); window.scrollTo(0, 0); }; });
+    if (view.calMode === 'year') bindYear(); else bindMonth();
+  }
+
+  // ── 1년 보기 ──
+  function renderYear() {
+    var y = view.calYear || Number((view.calYm || today()).slice(0, 4));
+    view.calYear = y;
+    var all = allEvents().filter(function (e) { return e.ym && e.ym.slice(0, 4) === String(y) && (view.calType === 'all' || e.type === view.calType); });
+    var html = '<div class="period"><button id="yPrev" aria-label="이전 해">‹</button><button class="label" id="yThis">' + y + '년</button><button id="yNext" aria-label="다음 해">›</button></div>';
+    html += typeChips();
+    var yg = noteOf(String(y));
+    if (yg && yg.goal) html += '<div class="goal">🎯 ' + y + ' 목표 · ' + E(yg.goal) + '</div>';
+    var curYm = today().slice(0, 7);
+    html += '<div class="ygrid">';
+    for (var m = 1; m <= 12; m++) {
+      var ym = y + '-' + pad(m);
+      var list = all.filter(function (e) { return e.ym === ym; });
+      var travel = list.filter(function (e) { return e.type === '여행'; });
+      var rest = list.filter(function (e) { return e.type !== '여행'; }).sort(function (a, b) {
+        return (a.date || ym + '-99') < (b.date || ym + '-99') ? -1 : 1;
+      });
+      var tax = ((noteOf(ym) || {}).tax) || TAX_BY_MONTH[m];
+      html += '<button type="button" class="ymon' + (ym === curYm ? ' now' : '') + (ym < curYm ? ' past' : '') + '" data-ym="' + ym + '">' +
+        '<div class="ymh"><b>' + m + '월</b>' + (list.length ? '<span class="cnt">' + list.length + '</span>' : '') + '</div>' +
+        (travel.length || tax ? '<div class="ytags">' + travel.map(function (t) { return '<span class="pill" style="--pc:var(--c3)">✈️ ' + E(t.title) + '</span>'; }).join('') +
+          (tax && (view.calType === 'all' || view.calType === '세금') ? '<span class="pill" style="--pc:var(--c4)">🧾 ' + E(tax) + '</span>' : '') + '</div>' : '') +
+        '<div class="ylist">' + rest.slice(0, 6).map(function (e) {
+          return '<div class="yi' + (e.done === 'Y' ? ' done' : '') + '"><i style="background:' + typeOf(e.type).color + '"></i><span class="yd">' + (e.date ? +e.date.slice(8) + '일' : '·') + '</span><span class="yt">' +
+            E(e.title.replace(/^\d{1,2}\/\d{1,2}\s*|^\d{1,2}일\s*/, '')) + '</span></div>';
+        }).join('') + (rest.length > 6 ? '<div class="ymore">+' + (rest.length - 6) + '개 더</div>' : '') +
+        (!list.length && !tax ? '<div class="yempty">일정 없음</div>' : '') + '</div></button>';
+    }
+    html += '</div><p class="faint" style="text-align:center">달을 누르면 그 달 캘린더로 넘어가요</p>';
+    return html;
+  }
+  function bindYear() {
+    $('#yPrev').onclick = function () { view.calYear--; X.render(); };
+    $('#yNext').onclick = function () { view.calYear++; X.render(); };
+    $('#yThis').onclick = function () { view.calYear = new Date().getFullYear(); X.render(); };
+    $$('[data-ct]').forEach(function (b) { b.onclick = function () { view.calType = b.dataset.ct; X.render(); }; });
+    $$('.ymon[data-ym]').forEach(function (b) { b.onclick = function () { view.calYm = b.dataset.ym; view.calDay = ''; view.calMode = 'month'; X.render(); window.scrollTo(0, 0); }; });
+  }
+
+  // ── 1달 보기 ──
+  function renderMonth() {
     if (!view.calYm) view.calYm = today().slice(0, 7);
     var ym = view.calYm, p = ym.split('-'), y = +p[0], m = +p[1];
     var evs = allEvents().filter(function (e) { return e.ym === ym && (view.calType === 'all' || e.type === view.calType); });
@@ -289,8 +346,8 @@
     return html;
   }
   function setRow(k, v) { return '<div class="set-row"><span class="muted">' + k + '</span><span style="text-align:right">' + v + '</span></div>'; }
-  function bindCal() {
-    function shift(d) { var p = view.calYm.split('-'); var dt = new Date(+p[0], +p[1] - 1 + d, 1); view.calYm = X.ymOf(dt); view.calDay = ''; X.render(); }
+  function bindMonth() {
+    function shift(d) { var p = view.calYm.split('-'); var dt = new Date(+p[0], +p[1] - 1 + d, 1); view.calYm = X.ymOf(dt); view.calYear = dt.getFullYear(); view.calDay = ''; X.render(); }
     $('#cPrev').onclick = function () { shift(-1); };
     $('#cNext').onclick = function () { shift(1); };
     $('#cToday').onclick = function () { view.calYm = today().slice(0, 7); view.calDay = today(); X.render(); };
