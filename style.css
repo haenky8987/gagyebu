@@ -479,3 +479,11 @@ details.more summary { cursor: pointer; font-weight: 700; }
 .aist.warn { background: var(--warn-bg); color: var(--warn-text); }
 .aist.err { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); color: var(--danger); }
 .ai-row .btn { flex: 0 0 auto; white-space: nowrap; }
+
+.ai-row .grow { flex: 1; min-width: 0; }
+.mic { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 8px 12px; font-size: 13px; font-weight: 700;
+  background: var(--accent-soft); color: var(--accent); }
+.mic svg { width: 17px; height: 17px; }
+.mic.on { background: var(--danger); color: #fff; animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 45%, transparent); } 50% { box-shadow: 0 0 0 8px transparent; } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }

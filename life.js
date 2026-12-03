@@ -99,7 +99,8 @@
     var pending = list.filter(function (r) { return r.status === '대기' || r.status === '처리중'; }).length;
     return '<div class="card aicard" id="aiCard"><div class="card-h"><h3>🤖 AI 비서에게 맡기기</h3>' + (list.length ? '<button class="link" id="aiAll">전체 보기 ›</button>' : '') + '</div>' +
       '<textarea id="aiText" rows="2" placeholder="예) 어제 이마트 핸니카드 8만 3천원 / 302호 1월 월세 들어왔어 / 다음 달 15일 세무사 미팅"></textarea>' +
-      '<div class="ai-row"><span class="faint">' + (pending ? '⏳ 처리 대기 ' + pending + '건 · ' : '') + '30분 안에 정리해서 가계부·캘린더·부동산에 넣어요</span><button class="btn primary small" id="aiSend">보내기</button></div>' +
+      '<div class="ai-row"><button class="mic" id="aiMic" type="button" aria-label="말로 입력"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>말로 하기</span></button>' +
+      '<span class="faint grow">' + (pending ? '⏳ 대기 ' + pending + '건 · ' : '') + '30분 안에 정리돼요</span><button class="btn primary small" id="aiSend">보내기</button></div>' +
       (view.aiError ? '<p class="faint">AI 비서 연결 오류: ' + E(view.aiError) + '</p>' : '') +
       list.slice(0, 3).map(function (r) { return aiItem(r, false); }).join('') + '</div>';
   }
@@ -116,6 +117,44 @@
       }).catch(function (e) { X.toast('보내기 실패: ' + e.message, 4000); b.disabled = false; b.textContent = '보내기'; });
     };
     var a = $('#aiAll'); if (a) a.onclick = openAiList;
+    var mic = $('#aiMic'); if (mic) mic.onclick = toggleVoice;
+  }
+  // ── 말로 입력 (브라우저 음성 인식, 안 되면 키보드 받아쓰기 안내) ──
+  var rec = null;
+  function toggleVoice() {
+    var ta = $('#aiText'), mic = $('#aiMic');
+    if (rec) { rec.stop(); return; }
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var fallback = function (msg) {
+      ta.focus();
+      X.toast(msg || '키보드 왼쪽 아래 🎤 버튼을 누르고 말해 주세요', 4000);
+    };
+    if (!SR) { fallback(); return; }
+    try {
+      rec = new SR();
+    } catch (e) { rec = null; fallback(); return; }
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    var base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+    rec.onresult = function (ev) {
+      var t = '';
+      for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+      ta.value = base + t;
+    };
+    rec.onerror = function (ev) {
+      var denied = ev.error === 'not-allowed' || ev.error === 'service-not-allowed';
+      rec = null; mic.classList.remove('on');
+      fallback(denied ? '마이크 권한이 없어요. 키보드의 🎤 받아쓰기로 말해 주세요' : null);
+    };
+    rec.onend = function () {
+      rec = null; mic.classList.remove('on'); mic.querySelector('span').textContent = '말로 하기';
+      if (ta.value.trim()) X.toast('다 들었어요. 내용을 확인하고 보내기를 누르세요');
+    };
+    try {
+      rec.start();
+      mic.classList.add('on'); mic.querySelector('span').textContent = '듣는 중… (누르면 멈춤)';
+    } catch (e) { rec = null; fallback(); }
   }
   function openAiList() {
     var m = $('#modal');

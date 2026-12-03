@@ -1,6 +1,6 @@
 /* 오프라인에서도 앱 화면이 열리도록 앱 파일을 캐시합니다 (데이터는 앱이 따로 저장) */
-var CACHE = 'woorijip-v7';
-var FILES = ['./', 'index.html', 'style.css?v=7', 'app.js?v=7', 'life.js?v=7', 'parser.js?v=7', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+var CACHE = 'woorijip-v8';
+var FILES = ['./', 'index.html', 'style.css?v=8', 'app.js?v=8', 'life.js?v=8', 'parser.js?v=8', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });
