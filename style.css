@@ -462,3 +462,20 @@ details.more summary { cursor: pointer; font-weight: 700; }
 .yi .yt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
 .yi.done .yt { text-decoration: line-through; color: var(--text-3); }
 .ymore, .yempty { font-size: 11px; color: var(--text-3); }
+
+/* AI 비서 */
+.aicard textarea { width: 100%; border: 0; border-radius: 14px; background: var(--surface-2); padding: 12px 14px; font-size: 15px; resize: vertical; min-height: 64px; outline: none; }
+.aicard textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.ai-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 4px; }
+.aiq { border-top: 1px solid var(--line); padding: 10px 0; }
+.sheet .aiq:first-of-type { border-top: 0; }
+.aiq-h { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.aiq-h .link { margin-left: auto; }
+.aiq-t { font-size: 14px; margin-top: 4px; white-space: pre-wrap; }
+.aiq-r { font-size: 13.5px; margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--text); white-space: pre-wrap; }
+.aist { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 7px; }
+.aist.wait { background: var(--surface-2); color: var(--text-2); }
+.aist.ok { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
+.aist.warn { background: var(--warn-bg); color: var(--warn-text); }
+.aist.err { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); color: var(--danger); }
+.ai-row .btn { flex: 0 0 auto; white-space: nowrap; }

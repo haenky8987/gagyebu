@@ -76,7 +76,67 @@
       data = { events: d.events || [], notes: d.notes || [], properties: d.properties || [], contracts: d.contracts || [], scans: d.scans || [], contractSince: d.contractSince || '' };
       X.LS.set('life', data);
       view.lifeError = '';
-    }).catch(function (e) { view.lifeError = e.message || String(e); }); // 서버가 옛 버전이어도 가계부 동기화는 계속
+    }).catch(function (e) { view.lifeError = e.message || String(e); }) // 서버가 옛 버전이어도 가계부 동기화는 계속
+      .then(syncAi);
+  }
+  // ───────────── AI 비서 우편함 ─────────────
+  var AI_ST = { '대기': ['wait', '처리 대기'], '처리중': ['wait', '처리 중'], '완료': ['ok', '완료'], '확인필요': ['warn', '확인 필요'], '실패': ['err', '못 했어요'] };
+  function aiList() { return X.LS.get('aiReqs', []); }
+  function syncAi() {
+    if (!X.configured() || X.isDemo()) return Promise.resolve();
+    return X.api('aiList', { limit: 40 }).then(function (r) { X.LS.set('aiReqs', r.requests || []); view.aiError = ''; })
+      .catch(function (e) { view.aiError = e.message || String(e); });
+  }
+  function aiItem(r, full) {
+    var st = AI_ST[r.status] || ['wait', r.status || '대기'];
+    return '<div class="aiq"><div class="aiq-h"><span class="aist ' + st[0] + '">' + E(st[1]) + '</span><span class="faint">' + E(String(r.at || '').replace('T', ' ').slice(5, 16)) + ' · ' + E(r.user || '') + '</span>' +
+      (full && r.status === '대기' ? '<button class="link" data-aicancel="' + E(r.id) + '">취소</button>' : '') + '</div>' +
+      '<div class="aiq-t">' + E(r.text) + '</div>' +
+      (r.reply ? '<div class="aiq-r">🤖 ' + E(r.reply) + '</div>' : '') + '</div>';
+  }
+  function aiCardHtml() {
+    var list = aiList();
+    var pending = list.filter(function (r) { return r.status === '대기' || r.status === '처리중'; }).length;
+    return '<div class="card aicard" id="aiCard"><div class="card-h"><h3>🤖 AI 비서에게 맡기기</h3>' + (list.length ? '<button class="link" id="aiAll">전체 보기 ›</button>' : '') + '</div>' +
+      '<textarea id="aiText" rows="2" placeholder="예) 어제 이마트 핸니카드 8만 3천원 / 302호 1월 월세 들어왔어 / 다음 달 15일 세무사 미팅"></textarea>' +
+      '<div class="ai-row"><span class="faint">' + (pending ? '⏳ 처리 대기 ' + pending + '건 · ' : '') + '30분 안에 정리해서 가계부·캘린더·부동산에 넣어요</span><button class="btn primary small" id="aiSend">보내기</button></div>' +
+      (view.aiError ? '<p class="faint">AI 비서 연결 오류: ' + E(view.aiError) + '</p>' : '') +
+      list.slice(0, 3).map(function (r) { return aiItem(r, false); }).join('') + '</div>';
+  }
+  function bindAiCard() {
+    var b = $('#aiSend'); if (!b) return;
+    b.onclick = function () {
+      var t = $('#aiText').value.trim();
+      if (!t) { X.toast('맡길 내용을 적어 주세요'); return; }
+      if (X.isDemo()) { X.toast('데모에서는 보낼 수 없어요'); return; }
+      b.disabled = true; b.textContent = '보내는 중…';
+      X.api('aiAsk', { user: X.cfg.user, text: t }).then(function (r) {
+        var list = aiList(); list.unshift(r.request); X.LS.set('aiReqs', list);
+        X.toast('AI 비서에게 맡겼어요. 30분 안에 처리돼요'); X.render();
+      }).catch(function (e) { X.toast('보내기 실패: ' + e.message, 4000); b.disabled = false; b.textContent = '보내기'; });
+    };
+    var a = $('#aiAll'); if (a) a.onclick = openAiList;
+  }
+  function openAiList() {
+    var m = $('#modal');
+    function draw() {
+      m.innerHTML = '<div class="sheet"><div class="sheet-head"><h2>🤖 AI 비서 요청</h2><button class="x" id="qClose">✕</button></div>' +
+        '<p class="muted" style="margin-top:-4px">맥의 Claude AI 비서가 30분마다 확인해서 처리하고 답을 남겨요. "확인 필요"는 내용이 애매해서 다시 물어본 거예요. 아래 칸에 답을 적어 새로 보내 주세요.</p>' +
+        (aiList().length ? aiList().map(function (r) { return aiItem(r, true); }).join('') : '<div class="empty small">아직 요청이 없어요</div>') + '</div>';
+      m.classList.remove('hidden');
+      $('#qClose').onclick = function () { X.closeModal(); X.render(); };
+      m.onclick = function (ev) { if (ev.target === m) { X.closeModal(); X.render(); } };
+      $$('[data-aicancel]').forEach(function (c) {
+        c.onclick = function () {
+          if (!confirm('이 요청을 취소할까요?')) return;
+          X.api('aiCancel', { id: c.dataset.aicancel }).then(function () {
+            X.LS.set('aiReqs', aiList().filter(function (r) { return r.id !== c.dataset.aicancel; })); draw(); X.toast('취소했어요');
+          }).catch(function (e) { X.toast(e.message, 3500); });
+        };
+      });
+    }
+    draw();
+    syncAi().then(function () { if ($('#qClose')) draw(); });
   }
   function events() { return (load() || {}).events || []; }
   function props() { return (load() || {}).properties || []; }
@@ -164,6 +224,7 @@
       html += '<div class="pills">' + (travel ? '<span class="pill" style="--pc:var(--c3)">✈️ ' + E(travel.title) + '</span>' : '') +
         (TAX_BY_MONTH[mth] ? '<span class="pill" style="--pc:var(--c4)">🧾 이달 세금 · ' + E((noteOf(ym) || {}).tax || TAX_BY_MONTH[mth]) + '</span>' : '') + '</div>';
     }
+    html += aiCardHtml();
     html += '<div class="tiles">' +
       tile('money', '이번 달 쓴 돈', X.wonShort(spend) + '원', review ? '확인필요 ' + review + '건' : txs.length + '건 기록', review ? 'warn' : '') +
       tile('estate', mth + '월 임대 입금', units ? paid + ' / ' + units + '곳' : '-', units ? X.wonShort(got) + ' / ' + X.wonShort(due) : '계약 정보 없음', units && paid < units ? 'warn' : '') +
@@ -208,6 +269,7 @@
       (e.date ? '<span class="dd' + (dayDiff(today(), e.date) <= 7 && dayDiff(today(), e.date) >= 0 ? ' hot' : '') + '">' + dday(e.date) + '</span>' : '') + '</button>';
   }
   function bindHome() {
+    bindAiCard();
     $$('[data-go]').forEach(function (b) {
       b.onclick = function () {
         var g = b.dataset.go;
